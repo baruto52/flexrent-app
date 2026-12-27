@@ -1,0 +1,16 @@
+{
+  "id": "/fahrtenbuch",
+  "name": "Fahrtenbuch",
+  "short_name": "Fahrtenbuch",
+  "description": "Digitales Fahrtenbuch für Fahrzeuge bis 3,5 t",
+  "lang": "de",
+  "start_url": "/fahrtenbuch",
+  "scope": "/fahrtenbuch",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#0f172a",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

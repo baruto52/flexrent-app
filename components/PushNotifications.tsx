@@ -27,6 +27,15 @@ export default function PushNotifications() {
         return;
       }
 
+      // Das Fahrtenbuch hat einen eigenen Service Worker
+
+      if (
+        window.location.pathname
+          .startsWith("/fahrtenbuch")
+      ) {
+        return;
+      }
+
       if (
         !("serviceWorker" in navigator)
       ) {

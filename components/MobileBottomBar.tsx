@@ -38,7 +38,10 @@ export default function MobileBottomBar({
     HIDE BAR
   */
 
-  if (hidden) {
+  if (
+    hidden ||
+    pathname?.startsWith("/fahrtenbuch")
+  ) {
 
     return null;
   }

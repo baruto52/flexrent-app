@@ -8,9 +8,9 @@ Eigenständige Next.js-App. Sie liegt nur vorläufig in diesem Repository und ha
 
 ## Einrichten
 
-1. **Datenbank:** eigenes Supabase-Projekt anlegen und `supabase/migrations/` ausführen.
-2. **Vercel:** neues Projekt mit Root Directory `stundennachweis`, dazu die Variablen
-   `NEXT_PUBLIC_SUPABASE_URL` und `NEXT_PUBLIC_SUPABASE_KEY` (Publishable Key).
+1. **Datenbank:** Supabase-Projekt `stundennachweis` (`zymluornmeknfmjibqhr`, Frankfurt); die Migration ist dort
+   ausgeführt. Ein anderes Projekt lässt sich über `NEXT_PUBLIC_SUPABASE_URL` und `NEXT_PUBLIC_SUPABASE_KEY` setzen.
+2. **Vercel:** neues Projekt mit Root Directory `stundennachweis`, sonst keine Einstellungen.
 3. **Anmeldung:** In Supabase unter Authentication → URL Configuration die Adresse der App als Site URL
    und Redirect URL eintragen.
 4. **Mailversand:** Der eingebaute Versand erreicht nur Mitglieder des Supabase-Teams. Entweder „Confirm email“

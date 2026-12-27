@@ -5,7 +5,7 @@
 // ist. Der Fahrer kann also auch im Funkloch oder in der Tiefgarage arbeiten.
 
 import { useSyncExternalStore } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/fahrtenbuch/supabase";
 import { addDays, berlinDay, emptyDay, type DayDoc } from "./logic";
 
 export interface Member {

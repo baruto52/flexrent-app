@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/fahrtenbuch/supabase";
 import { refresh, signOut } from "@/lib/fahrtenbuch/store";
 import { Button, Card, Field, Notice } from "./ui";
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import toast from "react-hot-toast";
-import { supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/fahrtenbuch/supabase";
 import { refresh, useFahrtenbuch, type Member, type Vehicle } from "@/lib/fahrtenbuch/store";
 import { Button, Card, Field, Notice } from "./ui";
 

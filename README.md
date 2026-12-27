@@ -42,8 +42,13 @@ App neben dem Marktplatz; funktioniert auch ohne Netz.
 
 **Einrichten**
 
-1. `supabase/migrations/20261227120000_fahrtenbuch.sql` einmal im Supabase SQL-Editor ausführen.
-2. In Supabase unter Authentication → URL Configuration `https://<domain>/fahrtenbuch` als Redirect-URL eintragen.
+Die App nutzt ein eigenes Supabase-Projekt `fahrtenbuch` (`gcmpmqaweknfgstshshy`), getrennt vom
+Marktplatz. Die Migration in `supabase/migrations/` ist dort bereits ausgeführt. Ein anderes Projekt
+lässt sich über `NEXT_PUBLIC_FAHRTENBUCH_SUPABASE_URL` und `NEXT_PUBLIC_FAHRTENBUCH_SUPABASE_KEY` setzen.
+
+1. In Supabase unter Authentication → Sign In / Providers → Email „Confirm email“ ausschalten, oder
+   einen eigenen SMTP-Versand einrichten. Der eingebaute Versand erreicht nur Mitglieder des Supabase-Teams.
+2. Mit E-Mail-Bestätigung: unter URL Configuration `https://<domain>/fahrtenbuch` als Redirect-URL eintragen.
 3. `/fahrtenbuch` öffnen, Konto anlegen, „Firma anlegen“ wählen, unter „Verwaltung“ Fahrzeuge
    eintragen und den Firmencode an die Fahrer geben.
 

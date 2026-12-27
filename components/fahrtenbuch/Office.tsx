@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Download } from "lucide-react";
 import toast from "react-hot-toast";
-import { supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/fahrtenbuch/supabase";
 import {
   ACTIVITY_LABEL, addDays, berlinDay, berlinTime, currentActivity, dayEnd, dayHints, formatDay, formatDuration,
   kmTotal, openLeg, segments, toCsv, totals, type DayDoc,

@@ -3,7 +3,7 @@ var Stimme = (function () {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const synth = window.speechSynthesis;
   let diktat = null, vorleser = null;   // nur in der claude.ai-Ansicht vorhanden
-  let srGesperrt = !SR, laufend = null;
+  let srGesperrt = !SR, laufend = null, jemals = false;
   const hol = (name, f) => { try { window.claude?.use?.(name).then(f, () => {}); } catch { /* yok */ } };
   hol("dictation", d => { diktat = d; });
   // Sagt schon vor dem ersten Druck, ob das Mikrofon hier überhaupt freigegeben werden kann
@@ -23,17 +23,18 @@ var Stimme = (function () {
 
   function stopSprechen() { try { synth?.cancel(); vorleser?.stop(); } catch { /* yok */ } }
   // Meldet über fehler(), wenn kein deutscher Ton möglich ist
-  function sprich(text, tempo, fehler) {
+  function sprich(text, tempo, fehler, danach = () => {}) {
     abbrechen(); stopSprechen();
     const stimme = deStimme();
     const kannBrowser = synth && (stimme || !synth.getVoices().length);
     if (!kannBrowser || (!stimme && vorleser)) {
-      if (vorleser) vorleser.speak(text, { language: "de", rate: Math.max(.7, tempo) }).catch(e => { if (!/stopped|replaced/.test(e?.code || "")) fehler(); });
+      if (vorleser) vorleser.speak(text, { language: "de", rate: Math.max(.7, tempo) }).then(danach).catch(e => { if (!/stopped|replaced/.test(e?.code || "")) fehler(); });
       else fehler();
       return;
     }
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "de-DE"; u.rate = tempo; if (stimme) u.voice = stimme;
+    u.onend = danach;
     u.onerror = e => { if (!/interrupted|canceled/.test(e.error)) fehler(); };
     sprich.aktuell = u; // sonst räumt Chrome das Objekt mitten im Satz weg
     synth.speak(u);
@@ -55,30 +56,33 @@ var Stimme = (function () {
   }
 
   function mitBrowser(cb) {
-    let r = null, vor = [], err = "", leer = 0, ging = false, stoppt = false, pause = false, uhr, ruhe, neu, offen = false;
+    let r = null, vor = [], err = "", leer = 0, ging = false, stoppt = false, pause = false, uhr, ruhe, neu, offen = false, hoert = false;
     const an = () => laufend === ich;
     const uhrenAus = () => { clearTimeout(uhr); clearTimeout(ruhe); clearTimeout(neu); };
-    const weg = () => { offen = false; uhrenAus(); try { r?.abort(); } catch { /* yok */ } };
+    const weg = () => { offen = hoert = false; uhrenAus(); try { r?.abort(); } catch { /* yok */ } };
     const aus = f => { weg(); if (an()) { laufend = null; cb.gestoppt(f); } };
     // Manche Handys melden das Ende nie: dann selbst abschließen
     const beende = ms => { try { r.stop(); } catch { /* yok */ } clearTimeout(uhr); uhr = setTimeout(rundeZuEnde, ms); };
-    function richtig() { pause = true; weg(); if (stoppt) laufend = null; }
+    // Während der Haken zu sehen ist, wird das Mikrofon schon für den nächsten Satz geöffnet
+    function richtig() { pause = true; weg(); vor = []; if (stoppt) laufend = null; else neu = setTimeout(runde, 200); }
+    function werten() {
+      if (cb.zwischen(vor)) return richtig();
+      clearTimeout(ruhe); ruhe = setTimeout(() => beende(1200), stoppt ? 300 : 2000);
+    }
 
     function runde() {
-      if (!an() || pause) return;
+      if (!an()) return;
       const meins = r = new SR();
       vor = []; err = ""; offen = true;
       r.lang = "de-DE"; r.interimResults = true; r.maxAlternatives = 5; r.continuous = false;
       r.onresult = e => {
         if (r !== meins || !offen || !an()) return;
-        ging = true; leer = 0;
+        ging = jemals = true; leer = 0;
         const res = Array.from(e.results), letzte = res[res.length - 1];
         vor = [res.map(x => x[0].transcript).join(" "), ...Array.from(letzte, a => a.transcript)].map(x => x.trim()).filter(Boolean);
-        if (!vor.length) return;
-        if (cb.zwischen(vor)) return richtig();
-        clearTimeout(ruhe); ruhe = setTimeout(() => beende(1200), stoppt ? 300 : 2000);
+        if (vor.length && !pause) werten();
       };
-      r.onaudiostart = r.onstart = () => { if (r === meins && offen && an() && !stoppt) cb.offen(); };
+      r.onaudiostart = r.onstart = () => { if (r === meins && offen && an()) { hoert = true; if (!pause && !stoppt) cb.offen(); } };
       r.onerror = e => { if (r === meins) err = e.error; };
       r.onend = () => { if (r === meins) rundeZuEnde(); };
       uhr = setTimeout(() => beende(1200), 15000);
@@ -87,16 +91,16 @@ var Stimme = (function () {
     function rundeZuEnde() {
       if (!offen || !an()) return;
       weg();
-      if (vor.length) cb.falsch(vor); else leer++;
+      if (pause) vor = []; else if (vor.length) cb.falsch(vor); else leer++;
       if (stoppt) return aus(vor.length || ging ? "" : "ses");
       if (/not-allowed|service-not-allowed|language-not-supported/.test(err) || (err === "network" && diktat)) {
-        if (ging) return aus("tekrar");
+        if (ging || jemals) return aus("tekrar");
         if (diktat) { srGesperrt = true; return aus("tekrar"); }
         return aus("izin");
       }
       if (err === "network") return aus("ag");
       if (err === "audio-capture") return aus("mikrofon");
-      if (leer >= 5) return aus("ses");
+      if (leer >= 8) return aus("ses");
       neu = setTimeout(runde, 250);
     }
     const ich = laufend = {
@@ -107,7 +111,7 @@ var Stimme = (function () {
         if (!offen || vor.length) { if (offen) rundeZuEnde(); else aus(""); }
         else beende(2000); // letzte Wörter noch abwarten
       },
-      weiter: n => { cb = n; pause = false; ging = true; runde(); }
+      weiter: n => { cb = n; pause = false; if (hoert) cb.offen(); if (vor.length) werten(); }
     };
     runde();
   }
@@ -135,7 +139,7 @@ var Stimme = (function () {
         diktat.stop().catch(() => {});
         setTimeout(() => { urteil(); aus(ging ? "" : "ses"); }, 2500);
       },
-      weiter: n => { cb = n; pause = false; }
+      weiter: n => { cb = n; pause = false; cb.offen(); }
     };
     const start = diktat.start({ language: "de" }); // direkt im Klick
     ab.push(

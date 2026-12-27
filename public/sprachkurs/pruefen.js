@@ -30,6 +30,7 @@ var Pruefen = (function () {
   }
   function woerter(text, gesprochen) {
     const t = " " + text.toLowerCase()
+      .replace(/\bgut(e|en)?\s+(8|acht)(?=$|[^\p{L}\d:.])/gu, "gute nacht") // so wird "Gute Nacht" oft verstanden
       .replace(/(\d{1,2})[:.](\d{2})(\s*uhr)?(?!\d)/g, (_, h, m) => " " + uhrzeit(+h, +m, gesprochen) + " ")
       .replace(/(\d)\s*kg\b/g, "$1 kilo").replace(/(\d)\s*g\b/g, "$1 gramm")
       .replace(/(\d)\s*(m²|qm)/g, "$1 quadratmeter").replace(/(\d)\s*°c?/g, "$1 grad").replace(/€/g, " euro ")
@@ -58,6 +59,7 @@ var Pruefen = (function () {
     if (a[0] !== b[0]) return 0; // keine/meine, links/rechts
     const [k, l] = a.length < b.length ? [a, b] : [b, a];
     if (k.length >= 3 && l.startsWith(k) && /^[enmrs]$/.test(l.slice(k.length))) return 1;
+    if (k.length >= 4 && abstand(a, b) === 1 && (k.length === l.length || l.startsWith(k))) return 1; // nach/nacht
     if (k.length < 5) return 0;
     return 1 - abstand(a, b) / l.length >= 0.78 ? 1 : 0;
   }
@@ -112,11 +114,19 @@ var Pruefen = (function () {
   // Bestes Ergebnis aus allen Vorschlägen der Spracherkennung
   function pruefe(ziel, vorschlaege) {
     let b = null;
-    for (const v of vorschlaege) for (const g of [false, true]) {
+    // Wer den Satz wiederholt oder sich verbessert, zählt mit dem letzten Versuch
+    const n = ziel.split(/\s+/).length, alle = new Set();
+    for (const v of vorschlaege) {
+      alle.add(v);
+      const w = v.trim().split(/\s+/);
+      for (let k = Math.max(1, n - 1); k <= n + 1 && k < w.length; k++) alle.add(w.slice(-k).join(" "));
+    }
+    for (const v of alle) for (const g of [false, true]) {
       const r = einmal(ziel, v, g);
       const wert = x => (x.richtig ? 1000 : 0) + (x.perfekt ? 500 : 0) + x.punkte;
       if (!b || wert(r) > wert(b)) b = r;
     }
+    if (b) b.gehoert = b.richtig ? b.gehoert : vorschlaege[0];
     return b;
   }
   return { pruefe, woerter, zahl };

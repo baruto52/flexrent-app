@@ -55,6 +55,7 @@
     app.innerHTML = `<section class="hero"><div class="wrap"><div class="sign"><img src="inhaber.jpg" width="104" height="104" alt="Uygulamanın sahibi"><p class="owner">Uygulamanın sahibi</p><h1>Günlük Almanca</h1><p>Türkçesini oku, Almancasını söyle</p></div><div class="posts"><i></i><i></i></div></div>${manzara}</section>
       <div class="wrap"><section class="start"><div><p class="big">${t} / ${alle.length} cümle</p><p class="soft">doğru söyledin</p></div>
       <div class="btns"><button class="main" id="devam">${t ? "Devam et" : "Başla"}</button><button id="karisik">Karışık test</button>${z ? `<button id="tekrar">Tekrar et (${z})</button>` : ""}${PAYLAS ? `<button id="paylas">${I.paylas} Paylaş</button>` : ""}</div></section>
+      <section class="mikbox"><button class="mik${acikMik ? " on" : ""}" id="mikac">${MIKYAZI()}</button><p id="miknot" aria-live="polite"></p></section>
       <input class="search" id="ara" type="search" placeholder="1000 cümlede ara" aria-label="Cümle ara" autocomplete="off">
       <ul class="rows" id="liste"></ul>
       <footer class="soft"><p>İlerlemen yalnızca bu cihazda, bu tarayıcıda saklanır. Konuşma tanıma için internet gerekir; sesin yazıya çevrilmek üzere tarayıcının konuşma hizmetine gönderilebilir.</p><button id="sifirla">İlerlemeyi sıfırla</button></footer></div>`;
@@ -76,6 +77,7 @@
     });
     bas("#karisik", () => git("test-karisik"));
     bas("#tekrar", () => git("tekrar"));
+    bas("#mikac", e => mikDene(e.currentTarget, t => { const n = $("#miknot"); if (n) n.textContent = t; }));
     bas("#paylas", async e => {
       const b = e.currentTarget, url = location.href.split("#")[0];
       try {
@@ -107,6 +109,23 @@
     ? "Mikrofon kapalı, seni duyamıyorum. Tarayıcı ayarlarından mikrofona izin ver. Linki WhatsApp veya Instagram içinden açtıysan iPhone'da Safari, Android'de Chrome ile aç."
     : "Mikrofon kapalı, seni duyamıyorum. Claude uygulamasında mikrofon çalışmaz: linki kopyala, iPhone'da Safari'ye, Android'de Chrome'a yapıştır. Orada mikrofona izin ver.";
   addEventListener("mikrofon-kapali", () => { const f = $("#fb"); if (f && Stimme.kapali() && !Stimme.aktiv()) f.innerHTML = `<p>${KAPALI}</p>`; });
+  // Mikrofon düğmesi: açıkken her cümlede kendiliğinden dinler
+  let acikMik = false;
+  const MIKYAZI = () => acikMik ? `${I.tik} Mikrofon açık` : `${I.mic} Mikrofonu aç`;
+  const HATA = {
+    get izin() { return KAPALI; },
+    yok: "Bu tarayıcıda konuşma tanıma yok. Sayfayı iPhone'da Safari, Android'de Chrome ile aç.",
+    tekrar: "Mikrofonu açmak için düğmeye bir kez daha bas.", ag: "Konuşma hizmetine ulaşılamadı. İnternetini kontrol et.",
+    mikrofon: "Mikrofon bulunamadı.", ses: "Seni duyamadım. Mikrofonu aç ve biraz daha yüksek sesle söyle."
+  };
+  function mikDene(b, not) { // ana sayfa: izin iste, çalışıyorsa açık bırak
+    if (acikMik) { acikMik = false; not(""); b.innerHTML = MIKYAZI(); b.classList.remove("on"); return; }
+    not("Mikrofon açılıyor… İzin sorulursa izin ver.");
+    Stimme.starte({
+      offen: () => { Stimme.abbrechen(); acikMik = true; b.innerHTML = MIKYAZI(); b.classList.add("on"); not("Hazır! Şimdi Başla düğmesine bas ve konuş."); },
+      zwischen: () => false, falsch: () => {}, gestoppt: c => not(HATA[c] || "")
+    });
+  }
   let surdur = false; // mikrofon açık kalarak sonraki cümleye geç
   // Sonraki cümle ancak bu cümle doğru söylenince açılır
   function soyle(liste, p, baslik, geri, ilerle, soylendi) {
@@ -118,19 +137,23 @@
       <section class="card"><p class="q">Bunu Almanca söyle:</p><p class="big">${esc(s.tr)}</p><hr>
       <p class="de" lang="de" id="de"></p><div class="btns"><button id="dinle">${I.ses} Dinle</button><button id="yavas">Yavaş dinle</button><button class="quiet" id="gizle"></button></div></section>
       <p class="soft" id="sesnot"></p>
-      <section class="talk"><button class="mic" id="mic" aria-label="Konuş">${I.mic}</button><div class="fb" id="fb" aria-live="polite"><p class="soft">Kırmızı düğmeye bir kez bas ve cümleyi söyle. Doğru söyleyince kendiliğinden devam eder.</p></div></section>
+      <section class="talk"><button class="mic" id="mic" aria-label="Mikrofonu aç">${I.mic}</button><p><button class="mik" id="mikac"></button></p><div class="fb" id="fb" aria-live="polite"><p class="soft">Mikrofonu bir kez aç ve cümleyi söyle. Doğru söyleyince kendiliğinden devam eder.</p></div></section>
       <div class="nav"><button id="once" ${p ? "" : "disabled"}>Önceki</button><button id="sonra" ${soylendi(s) ? "" : "disabled"}>${p + 1 < liste.length ? "Sonraki" : "Bitir"}</button></div></div>`;
     const fb = $("#fb"), mic = $("#mic");
     let gizli = v.gizle;
     const cizDe = () => { $("#de").textContent = gizli ? "• • •" : s.de; $("#gizle").textContent = gizli ? "Almancasını göster" : "Almancasını gizle"; };
     cizDe();
     bas("#gizle", () => { gizli = v.gizle = !gizli; kaydet(); cizDe(); });
-    const oku = h => { if (Stimme.aktiv()) not("Dinledikten sonra düğmeye tekrar bas."); durum(false); Stimme.sprich(s.de, h, sesYok); };
+    const oku = h => { // mikrofon açıksa dinledikten sonra kendiliğinden devam eder
+      durum(false); if (acikMik) not("Önce dinle, sonra söyle.");
+      Stimme.sprich(s.de, h, () => { sesYok(); if (acikMik && fb.isConnected) ac(); }, () => { if (acikMik && fb.isConnected && !Stimme.aktiv()) ac(); });
+    };
     bas("#dinle", () => oku(.95));
     bas("#yavas", () => oku(.6));
     bas("#once", () => ilerle(p - 1));
     bas("#sonra", () => ilerle(p + 1));
-    const durum = acik => { mic.classList.toggle("on", acik); mic.innerHTML = acik ? I.dur : I.mic; mic.setAttribute("aria-label", acik ? "Durdur" : "Konuş"); };
+    const durum = acik => { mic.classList.toggle("on", acik); mic.innerHTML = acik ? I.dur : I.mic; mic.setAttribute("aria-label", acik ? "Mikrofonu kapat" : "Mikrofonu aç"); mikYaz(); };
+    const mikYaz = () => { const b = $("#mikac"); b.innerHTML = MIKYAZI(); b.classList.toggle("on", acikMik); };
     const not = t => { fb.innerHTML = `<p>${esc(t)}</p>`; };
 
     function sonuc(vorschlaege) {
@@ -141,9 +164,9 @@
         v.tamam[s.id] = 1; if (!denendi) delete v.zor[s.id]; kaydet();
         gizli = false; cizDe();
         fb.innerHTML = `<span class="tick">${I.tik}</span><p class="big">${r.perfekt ? "Mükemmel!" : "Doğru!"}</p>${r.perfekt ? "" : kelimeler + duyulan}`;
-        durum(false); mic.disabled = true;
+        durum(false); mic.disabled = $("#mikac").disabled = true;
         const kart = $(".card"); // sayfa değiştiyse ilerleme
-        setTimeout(() => { if (kart.isConnected) { surdur = Stimme.aktiv(); ilerle(p + 1, true, s); } }, r.perfekt ? 900 : 1800);
+        setTimeout(() => { if (kart.isConnected) { surdur = Stimme.aktiv(); if (!surdur) acikMik = false; ilerle(p + 1, true, s); } }, r.perfekt ? 900 : 1800);
       } else {
         denendi++; v.zor[s.id] = 1; kaydet();
         // Almancası gizliyse ilk denemede cevabı ele verme
@@ -160,23 +183,20 @@
       offen: () => { if (/açılıyor/.test(fb.textContent)) not("Dinliyorum… şimdi konuş."); },
       falsch: sonuc,
       gestoppt: c => {
-        durum(false); mic.disabled = false;
-        if (c) not({
-          izin: KAPALI,
-          yok: "Bu tarayıcıda konuşma tanıma yok. Sayfayı iPhone'da Safari, Android'de Chrome ile aç.",
-          tekrar: "Bir kez daha düğmeye bas.", ag: "Konuşma hizmetine ulaşılamadı. İnternetini kontrol et.",
-          mikrofon: "Mikrofon bulunamadı.", ses: "Seni duyamadım. Düğmeye bas ve biraz daha yüksek sesle söyle."
-        }[c]);
+        acikMik = false; durum(false); mic.disabled = $("#mikac").disabled = false;
+        if (c) not(HATA[c]);
         else if (/açılıyor|Dinliyorum|Kontrol ediyorum/.test(fb.textContent)) not("Durduruldu. Devam etmek için düğmeye bas.");
       }
     };
     mic.onclick = () => {
-      if (Stimme.aktiv()) { mic.disabled = true; not("Kontrol ediyorum…"); return Stimme.stopp(); }
-      durum(true); not("Mikrofon açılıyor… İzin sorulursa izin ver.");
-      Stimme.starte(cb);
+      if (Stimme.aktiv()) { acikMik = false; mikYaz(); mic.disabled = true; not("Kontrol ediyorum…"); return Stimme.stopp(); }
+      ac();
     };
+    const ac = () => { acikMik = true; durum(true); not("Mikrofon açılıyor… İzin sorulursa izin ver."); Stimme.starte(cb); };
+    bas("#mikac", mic.onclick); mikYaz();
     if (Stimme.kapali()) not(KAPALI);
-    if (surdur) { surdur = false; durum(true); not("Dinliyorum… şimdi bunu söyle."); Stimme.weiter(cb); }
+    if (surdur) { surdur = false; durum(true); not("Mikrofon açılıyor…"); Stimme.weiter(cb); }
+    else if (acikMik) ac();
   }
 
   // Tekrar listesi: başlarken sabitlenir, doğru söylenen cümle sayacı kaydırmaz

@@ -37,6 +37,10 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stro
 .start{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding-block:20px}
 .start .big{font-size:32px}
 .start .btns{display:flex;gap:10px;flex-wrap:wrap}
+.mik{border:2px solid var(--mic);color:light-dark(#a51d1d,#ffb3ad);background:none;border-radius:26px;min-height:52px;padding-inline:22px;font-size:18px}
+.mik.on{border-color:#157a3c;background:#157a3c;color:#fff}
+.mikbox{padding-bottom:18px}.mikbox .mik{width:100%}.mikbox p{padding-top:8px}
+.talk>p{padding-top:14px}
 .search{width:100%;min-height:48px;font-size:17px;border:2px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 14px;margin-bottom:8px}
 .rows{list-style:none;margin:0;padding:0}
 .rows li{border-bottom:1px solid var(--line)}

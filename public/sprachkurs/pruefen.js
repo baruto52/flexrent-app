@@ -32,9 +32,10 @@ var Pruefen = (function () {
     const t = " " + text.toLowerCase()
       .replace(/\bgut(e|en)?\s+(8|acht)(?=$|[^\p{L}\d:.])/gu, "gute nacht") // so wird "Gute Nacht" oft verstanden
       .replace(/(\d{1,2})[:.](\d{2})(\s*uhr)?(?!\d)/g, (_, h, m) => " " + uhrzeit(+h, +m, gesprochen) + " ")
-      .replace(/(\d)\s*kg\b/g, "$1 kilo").replace(/(\d)\s*g\b/g, "$1 gramm")
+      .replace(/(\d|\s)kg\b/g, "$1 kilo").replace(/(\d)\s*g\b/g, "$1 gramm")
+      .replace(/(\d)\s*min\b/g, "$1 minuten").replace(/(\d)\s*std\b/g, "$1 stunden").replace(/(\d)\s*x(?=\s)/g, "$1 mal")
       .replace(/(\d)\s*(m²|qm)/g, "$1 quadratmeter").replace(/(\d)\s*°c?/g, "$1 grad").replace(/€/g, " euro ")
-      .replace(/½/g, " halbes ")
+      .replace(/½|\b1\/2/g, " halb ")
       .replace(/(\d+)\.(?=\s+\p{L})/gu, (_, n) => ordnung(+n))
       .replace(/\d+/g, n => " " + zahl(+n) + " ")
       .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
@@ -44,6 +45,7 @@ var Pruefen = (function () {
     return t.replace(/ (geht|gibt|ist)s /g, " $1 es ").trim().split(/\s+/).filter(Boolean).map(w => gleich[w] || w);
   }
 
+  const EIN = /^ein(e|en|em|er|es)?$/, HALB = /^halb(e|en|es|er)?$/;
   function abstand(a, b) {
     let v = Array.from({ length: b.length + 1 }, (_, i) => i);
     for (let i = 1; i <= a.length; i++) {
@@ -53,9 +55,24 @@ var Pruefen = (function () {
     }
     return v[b.length];
   }
+  // Kölner Phonetik: klingt gleich, auch wenn es anders geschrieben ist (fährt/fert)
+  function klang(w) {
+    let c = "";
+    for (let i = 0; i < w.length; i++) {
+      const x = w[i], n = w[i + 1] || "", v = w[i - 1] || "";
+      c += /[aeiouyj]/.test(x) ? "0" : x === "h" ? "" : x === "b" ? "1" : x === "p" ? (n === "h" ? "3" : "1")
+        : /[dt]/.test(x) ? (/[csz]/.test(n) ? "8" : "2") : /[fvw]/.test(x) ? "3" : /[gkq]/.test(x) ? "4"
+        : x === "c" ? (/[sz]/.test(v) || !/[ahkloqrux]/.test(n) ? "8" : "4") : x === "x" ? "48"
+        : x === "l" ? "5" : /[mn]/.test(x) ? "6" : x === "r" ? "7" : "8";
+    }
+    return c.replace(/(.)\1+/g, "$1").replace(/(?!^)0/g, "");
+  }
   // 2 = gleich, 1 = fast gleich (z. B. andere Endung), 0 = anderes Wort
   function wortNote(a, b) {
     if (a === b) return 2;
+    if (EIN.test(a) && EIN.test(b)) return 1; // geschrieben als "1"
+    if (HALB.test(a) && HALB.test(b)) return 1;
+    if (a.length >= 5 && b.length >= 5 && klang(a) === klang(b) && 1 - abstand(a, b) / Math.max(a.length, b.length) > 0.6) return 1;
     if (a[0] !== b[0]) return 0; // keine/meine, links/rechts
     const [k, l] = a.length < b.length ? [a, b] : [b, a];
     if (k.length >= 3 && l.startsWith(k) && /^[enmrs]$/.test(l.slice(k.length))) return 1;

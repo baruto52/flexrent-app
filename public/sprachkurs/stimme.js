@@ -3,7 +3,7 @@ var Stimme = (function () {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const synth = window.speechSynthesis;
   let diktat = null, vorleser = null;   // nur in der claude.ai-Ansicht vorhanden
-  let srGesperrt = !SR, laufend = null, jemals = false;
+  let srGesperrt = !SR, laufend = null, jemals = false, erhalten = false;
   const hol = (name, f) => { try { window.claude?.use?.(name).then(f, () => {}); } catch { /* yok */ } };
   hol("dictation", d => { diktat = d; });
   // Sagt schon vor dem ersten Druck, ob das Mikrofon hier überhaupt freigegeben werden kann
@@ -56,7 +56,7 @@ var Stimme = (function () {
   }
 
   function mitBrowser(cb) {
-    let r = null, vor = [], err = "", leer = 0, ging = false, stoppt = false, pause = false, uhr, ruhe, neu, offen = false, hoert = false;
+    let r = null, vor = [], err = "", leer = 0, ging = false, stoppt = false, pause = false, uhr, ruhe, neu, offen = false, hoert = false, tot = true;
     const an = () => laufend === ich;
     const uhrenAus = () => { clearTimeout(uhr); clearTimeout(ruhe); clearTimeout(neu); };
     const weg = () => { offen = hoert = false; uhrenAus(); try { r?.abort(); } catch { /* yok */ } };
@@ -64,7 +64,15 @@ var Stimme = (function () {
     // Manche Handys melden das Ende nie: dann selbst abschließen
     const beende = ms => { try { r.stop(); } catch { /* yok */ } clearTimeout(uhr); uhr = setTimeout(rundeZuEnde, ms); };
     // Während der Haken zu sehen ist, wird das Mikrofon schon für den nächsten Satz geöffnet
-    function richtig() { pause = true; weg(); vor = []; if (stoppt) laufend = null; else neu = setTimeout(runde, 200); }
+    function richtig() { pause = true; weg(); vor = []; if (stoppt) laufend = null; else naechste(150); }
+    // Erst neu starten, wenn das Handy die alte Aufnahme wirklich beendet hat (höchstens 1 s warten)
+    function naechste(ms) {
+      const t0 = Date.now();
+      clearTimeout(neu);
+      neu = setTimeout(function warte() {
+        if (tot || Date.now() - t0 > 1000) runde(); else neu = setTimeout(warte, 60);
+      }, ms);
+    }
     function werten() {
       if (cb.zwischen(vor)) return richtig();
       clearTimeout(ruhe); ruhe = setTimeout(() => beende(1200), stoppt ? 300 : 2000);
@@ -73,20 +81,24 @@ var Stimme = (function () {
     function runde() {
       if (!an()) return;
       const meins = r = new SR();
-      vor = []; err = ""; offen = true;
+      vor = []; err = ""; offen = true; tot = false;
       r.lang = "de-DE"; r.interimResults = true; r.maxAlternatives = 5; r.continuous = false;
       r.onresult = e => {
         if (r !== meins || !offen || !an()) return;
-        ging = jemals = true; leer = 0;
+        ging = jemals = erhalten = true; leer = 0;
         const res = Array.from(e.results), letzte = res[res.length - 1];
         vor = [res.map(x => x[0].transcript).join(" "), ...Array.from(letzte, a => a.transcript)].map(x => x.trim()).filter(Boolean);
         if (vor.length && !pause) werten();
       };
-      r.onaudiostart = r.onstart = () => { if (r === meins && offen && an()) { hoert = true; if (!pause && !stoppt) cb.offen(); } };
+      r.onaudiostart = r.onstart = () => { if (r === meins && offen && an()) { hoert = jemals = true; if (!pause && !stoppt) cb.offen(); } };
       r.onerror = e => { if (r === meins) err = e.error; };
-      r.onend = () => { if (r === meins) rundeZuEnde(); };
-      uhr = setTimeout(() => beende(1200), 15000);
-      try { r.start(); } catch { err = "start"; rundeZuEnde(); }
+      r.onend = () => { if (r === meins) { tot = true; rundeZuEnde(); } };
+      // Startet die Aufnahme nicht (kommt auf iPhones vor), gleich noch einmal versuchen
+      uhr = setTimeout(() => {
+        if (jemals && !hoert && offen && !stoppt) { weg(); leer++; if (leer < 8) naechste(300); else aus("tekrar"); }
+        else uhr = setTimeout(() => beende(1200), 11000);
+      }, 4000);
+      try { r.start(); } catch { err = "start"; tot = true; rundeZuEnde(); }
     }
     function rundeZuEnde() {
       if (!offen || !an()) return;
@@ -94,14 +106,14 @@ var Stimme = (function () {
       if (pause) vor = []; else if (vor.length) cb.falsch(vor); else leer++;
       if (stoppt) return aus(vor.length || ging ? "" : "ses");
       if (/not-allowed|service-not-allowed|language-not-supported/.test(err) || (err === "network" && diktat)) {
-        if (ging || jemals) return aus("tekrar");
+        if (ging || erhalten) return aus("tekrar");
         if (diktat) { srGesperrt = true; return aus("tekrar"); }
         return aus("izin");
       }
       if (err === "network") return aus("ag");
       if (err === "audio-capture") return aus("mikrofon");
       if (leer >= 8) return aus("ses");
-      neu = setTimeout(runde, 250);
+      naechste(200);
     }
     const ich = laufend = {
       abbruch: weg,

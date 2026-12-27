@@ -144,12 +144,13 @@
     const cizDe = () => { $("#de").textContent = gizli ? "• • •" : s.de; $("#gizle").textContent = gizli ? "Almancasını göster" : "Almancasını gizle"; };
     cizDe();
     bas("#gizle", () => { gizli = v.gizle = !gizli; kaydet(); cizDe(); });
-    const oku = h => { // mikrofon açıksa dinledikten sonra kendiliğinden devam eder
-      durum(false); if (acikMik) not("Önce dinle, sonra söyle.");
-      Stimme.sprich(s.de, h, () => { sesYok(); if (acikMik && fb.isConnected) ac(); }, () => { if (acikMik && fb.isConnected && !Stimme.aktiv()) ac(); });
+    const oku = (h, m = s.de) => { // mikrofon açıksa dinledikten sonra kendiliğinden devam eder
+      durum(false); if (acikMik && m === s.de) not("Önce dinle, sonra söyle.");
+      Stimme.sprich(m, h, () => { sesYok(); if (acikMik && fb.isConnected) ac(); }, () => { if (acikMik && fb.isConnected && !Stimme.aktiv()) ac(); });
     };
     bas("#dinle", () => oku(.95));
     bas("#yavas", () => oku(.6));
+    fb.onclick = e => { const b = e.target.closest("[data-w]"); if (b && !mic.disabled) oku(.7, b.dataset.w.replace(/[.,!?]/g, "")); };
     bas("#once", () => ilerle(p - 1));
     bas("#sonra", () => ilerle(p + 1));
     const durum = acik => { mic.classList.toggle("on", acik); mic.innerHTML = acik ? I.dur : I.mic; mic.setAttribute("aria-label", acik ? "Mikrofonu kapat" : "Mikrofonu aç"); mikYaz(); };
@@ -158,7 +159,7 @@
 
     function sonuc(vorschlaege) {
       const r = Pruefen.pruefe(s.de, vorschlaege);
-      const kelimeler = `<p class="words" lang="de">${r.teile.map(t => `<span class="g${t.note}">${esc(t.wort)}</span>`).join(" ")}</p>`;
+      const kelimeler = `<p class="words" lang="de">${r.teile.map(t => `<button class="g${t.note}" data-w="${esc(t.wort)}">${esc(t.wort)}</button>`).join(" ")}</p>`;
       const duyulan = `<p class="soft">Duyulan: <span lang="de">${esc(r.gehoert || "–")}</span></p>`;
       if (r.richtig) {
         v.tamam[s.id] = 1; if (!denendi) delete v.zor[s.id]; kaydet();
@@ -171,7 +172,7 @@
         denendi++; v.zor[s.id] = 1; kaydet();
         // Almancası gizliyse ilk denemede cevabı ele verme
         const goster = !gizli || denendi > 1;
-        fb.innerHTML = `<p class="big">${r.punkte >= 60 ? "Az kaldı, tekrar dene" : "Tekrar dene"}</p>${goster ? kelimeler : ""}${duyulan}<p class="soft">${goster ? "Altı çizili kelimelere dikkat et ve önce dinle." : "Takıldıysan önce dinle."}</p>`;
+        fb.innerHTML = `<p class="big">${r.punkte >= 60 ? "Az kaldı, tekrar dene" : "Tekrar dene"}</p>${goster ? kelimeler : ""}${duyulan}<p class="soft">${goster ? "Altı çizili kelimeye dokun ve dinle, sonra tekrar söyle." : "Takıldıysan önce dinle."}</p>`;
       }
     }
     const cb = {

@@ -84,6 +84,7 @@ footer button{margin-top:12px;font-size:15px}
 .fb .tick svg{width:38px;height:38px;stroke-width:3.2}
 @keyframes pop{0%{transform:scale(.3)}70%{transform:scale(1.15)}}
 .words{font-size:21px;font-weight:600;margin-block:6px}
+.words button{background:none;padding:4px 5px;min-height:44px;font-weight:600}
 .g2{color:var(--ok)}.g1{color:var(--near);text-decoration:underline dotted}.g0{color:var(--bad);text-decoration:underline wavy}
 .nav{display:flex;gap:10px;padding-block:14px}
 .nav button{flex:1}

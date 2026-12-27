@@ -11,6 +11,9 @@ const AUTH_ERRORS: Record<string, string> = {
   user_already_exists: "Für diese E-Mail gibt es schon ein Konto. Bitte anmelden.",
   weak_password: "Das Passwort ist zu einfach.",
   over_request_rate_limit: "Zu viele Versuche. Bitte kurz warten.",
+  over_email_send_rate_limit: "Gerade können keine Bestätigungs-E-Mails verschickt werden. Bitte später erneut versuchen oder im Büro melden.",
+  email_address_not_authorized: "An diese Adresse kann keine Bestätigungs-E-Mail verschickt werden. Bitte im Büro melden.",
+  email_address_invalid: "Diese E-Mail-Adresse ist nicht gültig.",
 };
 
 export function Login() {

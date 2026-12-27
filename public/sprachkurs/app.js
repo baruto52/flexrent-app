@@ -7,6 +7,7 @@
     geri: icon('<path d="M15 5l-7 7 7 7"/>'), tik: icon('<path d="M5 13l5 5 9-11"/>'),
     ses: icon('<path d="M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 010 6M19 6.5a8 8 0 010 11"/>'),
     mic: icon('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>'),
+    paylas: icon('<path d="M12 15V4M8 7.5L12 3.5l4 3.5M6 11H5v9h14v-9h-1"/>'),
     kilit: icon('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>'),
     dur: icon('<rect x="7" y="7" width="10" height="10" rx="1" fill="currentColor"/>')
   };
@@ -53,7 +54,7 @@
     const t = kac(alle), z = zorlar().length;
     app.innerHTML = `<section class="hero"><div class="wrap"><div class="sign"><img src="inhaber.jpg" width="104" height="104" alt="Uygulamanın sahibi"><p class="owner">Uygulamanın sahibi</p><h1>Günlük Almanca</h1><p>Türkçesini oku, Almancasını söyle</p></div><div class="posts"><i></i><i></i></div></div>${manzara}</section>
       <div class="wrap"><section class="start"><div><p class="big">${t} / ${alle.length} cümle</p><p class="soft">doğru söyledin</p></div>
-      <div class="btns"><button class="main" id="devam">${t ? "Devam et" : "Başla"}</button><button id="karisik">Karışık test</button>${z ? `<button id="tekrar">Tekrar et (${z})</button>` : ""}</div></section>
+      <div class="btns"><button class="main" id="devam">${t ? "Devam et" : "Başla"}</button><button id="karisik">Karışık test</button>${z ? `<button id="tekrar">Tekrar et (${z})</button>` : ""}${PAYLAS ? `<button id="paylas">${I.paylas} Paylaş</button>` : ""}</div></section>
       <input class="search" id="ara" type="search" placeholder="1000 cümlede ara" aria-label="Cümle ara" autocomplete="off">
       <ul class="rows" id="liste"></ul>
       <footer class="soft"><p>İlerlemen yalnızca bu cihazda, bu tarayıcıda saklanır. Konuşma tanıma için internet gerekir; sesin yazıya çevrilmek üzere tarayıcının konuşma hizmetine gönderilebilir.</p><button id="sifirla">İlerlemeyi sıfırla</button></footer></div>`;
@@ -75,6 +76,13 @@
     });
     bas("#karisik", () => git("test-karisik"));
     bas("#tekrar", () => git("tekrar"));
+    bas("#paylas", async e => {
+      const b = e.currentTarget, url = location.href.split("#")[0];
+      try {
+        if (navigator.share) await navigator.share({ title: "Günlük Almanca", text: "1000 cümleyle Almanca konuşmayı öğren:", url });
+        else { await navigator.clipboard.writeText(url); b.textContent = "Link kopyalandı"; }
+      } catch (x) { if (x.name !== "AbortError") b.textContent = url; }
+    });
     bas("#sifirla", e => {
       const b = e.currentTarget;
       if (!b.dataset.emin) { b.dataset.emin = 1; b.textContent = "Emin misin? Hepsini sil"; return; }
@@ -93,7 +101,11 @@
   }
 
   // Konuşma alıştırması
-  const KAPALI = "Mikrofon kapalı, seni duyamıyorum. Claude uygulamasında mikrofon çalışmaz: linki kopyala, iPhone'da Safari'ye, Android'de Chrome'a yapıştır. Orada mikrofona izin ver.";
+  // Kendi web sitesinde mi, yoksa claude.ai içinde mi çalışıyor?
+  const PAYLAS = window === window.top && /^https?:$/.test(location.protocol);
+  const KAPALI = PAYLAS
+    ? "Mikrofon kapalı, seni duyamıyorum. Tarayıcı ayarlarından mikrofona izin ver. Linki WhatsApp veya Instagram içinden açtıysan iPhone'da Safari, Android'de Chrome ile aç."
+    : "Mikrofon kapalı, seni duyamıyorum. Claude uygulamasında mikrofon çalışmaz: linki kopyala, iPhone'da Safari'ye, Android'de Chrome'a yapıştır. Orada mikrofona izin ver.";
   addEventListener("mikrofon-kapali", () => { const f = $("#fb"); if (f && Stimme.kapali() && !Stimme.aktiv()) f.innerHTML = `<p>${KAPALI}</p>`; });
   let surdur = false; // mikrofon açık kalarak sonraki cümleye geç
   // Sonraki cümle ancak bu cümle doğru söylenince açılır

@@ -34,30 +34,3 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-
-## Fahrtenbuch (`/fahrtenbuch`)
-
-Digitales Tageskontrollblatt für Fahrer von Fahrzeugen bis 3,5 t. Eigene, installierbare
-App neben dem Marktplatz; funktioniert auch ohne Netz.
-
-**Einrichten**
-
-Die App nutzt ein eigenes Supabase-Projekt `fahrtenbuch` (`gcmpmqaweknfgstshshy`), getrennt vom
-Marktplatz. Die Migration in `supabase/migrations/` ist dort bereits ausgeführt. Ein anderes Projekt
-lässt sich über `NEXT_PUBLIC_FAHRTENBUCH_SUPABASE_URL` und `NEXT_PUBLIC_FAHRTENBUCH_SUPABASE_KEY` setzen.
-
-1. In Supabase unter Authentication → Sign In / Providers → Email „Confirm email“ ausschalten, oder
-   einen eigenen SMTP-Versand einrichten. Der eingebaute Versand erreicht nur Mitglieder des Supabase-Teams.
-2. Mit E-Mail-Bestätigung: unter URL Configuration `https://<domain>/fahrtenbuch` als Redirect-URL eintragen.
-3. `/fahrtenbuch` öffnen, Konto anlegen, „Firma anlegen“ wählen, unter „Verwaltung“ Fahrzeuge
-   eintragen und den Firmencode an die Fahrer geben.
-
-**Aufbau**
-
-- `lib/fahrtenbuch/logic.ts` – Zeiten, Pausenregeln, Prüfungen (Tests: `npm test`)
-- `lib/fahrtenbuch/store.ts` – Gerätespeicher und Abgleich mit Supabase
-- `components/fahrtenbuch/` – Oberfläche für Fahrer und Büro
-- `public/fahrtenbuch-sw.js` – Offline-Betrieb, nur für `/fahrtenbuch`
-
-Geschrieben wird nur über die `fb_*`-Datenbankfunktionen. Abgegebene Tage sind gesperrt; jede
-abgegebene Fassung bleibt in `fb_day_versions` erhalten.

@@ -58,6 +58,8 @@ var Stimme = (function () {
       const res = Array.from(e.results), letzte = res[res.length - 1];
       const alles = res.map(x => x[0].transcript).join(" ").trim();
       vor = [alles, ...Array.from(letzte, a => a.transcript.trim())].filter(Boolean);
+      // Richtig gesagt: sofort fertig, nicht auf die Sprechpause warten
+      if (vor.some(cb.passt)) { laufend = null; ich.abbruch(); return cb.ende(vor); }
       cb.zwischen(alles);
     };
     r.onerror = e => { err = e.error; };
@@ -89,8 +91,9 @@ var Stimme = (function () {
     };
     const neu = () => {
       if (laufend !== ich || !text()) return;
+      if (cb.passt(text())) { stop(); return schluss(); }
       cb.zwischen(text());
-      clearTimeout(ruhe); ruhe = setTimeout(stop, cb.passt(text()) ? 500 : 1800);
+      clearTimeout(ruhe); ruhe = setTimeout(stop, 1800);
     };
     const uhr = setTimeout(stop, 15000);
     const ich = laufend = { stop, abbruch: () => { stop(); schluss(); } };

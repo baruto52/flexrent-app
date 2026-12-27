@@ -7,6 +7,7 @@
     geri: icon('<path d="M15 5l-7 7 7 7"/>'), tik: icon('<path d="M5 13l5 5 9-11"/>'),
     ses: icon('<path d="M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 010 6M19 6.5a8 8 0 010 11"/>'),
     mic: icon('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>'),
+    kilit: icon('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>'),
     dur: icon('<rect x="7" y="7" width="10" height="10" rx="1" fill="currentColor"/>')
   };
 
@@ -25,6 +26,9 @@
   try { v = { ...v, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { /* kayıt yok */ }
   const kaydet = () => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* kayıt yok */ } };
   const kac = l => l.reduce((n, s) => n + (v.tamam[s.id] ? 1 : 0), 0);
+  // Sıra kilidi: söylenen cümleler ve sıradaki ilk söylenmemiş cümle açıktır
+  const siradaki = k => k.liste.find(s => !v.tamam[s.id]);
+  const acik = s => v.tamam[s.id] || siradaki(s.k) === s;
   const zorlar = () => Object.keys(v.zor).map(i => satz.get(i)).filter(Boolean);
 
   const git = h => { if (location.hash === "#" + h) yonlendir(); else location.hash = h; };
@@ -47,7 +51,7 @@
 
   function anasayfa() {
     const t = kac(alle), z = zorlar().length;
-    app.innerHTML = `<section class="hero"><div class="wrap"><div class="sign"><h1>Günlük Almanca</h1><p>Türkçesini oku, Almancasını söyle</p></div><div class="posts"><i></i><i></i></div></div>${manzara}</section>
+    app.innerHTML = `<section class="hero"><div class="wrap"><div class="sign"><img src="inhaber.jpg" width="104" height="104" alt="Uygulamanın sahibi"><p class="owner">Uygulamanın sahibi</p><h1>Günlük Almanca</h1><p>Türkçesini oku, Almancasını söyle</p></div><div class="posts"><i></i><i></i></div></div>${manzara}</section>
       <div class="wrap"><section class="start"><div><p class="big">${t} / ${alle.length} cümle</p><p class="soft">doğru söyledin</p></div>
       <div class="btns"><button class="main" id="devam">${t ? "Devam et" : "Başla"}</button><button id="karisik">Karışık test</button>${z ? `<button id="tekrar">Tekrar et (${z})</button>` : ""}</div></section>
       <input class="search" id="ara" type="search" placeholder="1000 cümlede ara" aria-label="Cümle ara" autocomplete="off">
@@ -77,19 +81,20 @@
       v = bos(); kaydet(); anasayfa();
     });
   }
-  const satirHtml = s => `<li><button data-git="soyle-${s.id}"><b>${esc(s.tr)}</b><small lang="de">${esc(s.de)}</small><span class="n ok">${v.tamam[s.id] ? I.tik + '<span hidden>tamam</span>' : ""}</span></button></li>`;
+  const satirHtml = s => `<li><button ${acik(s) ? `data-git="soyle-${s.id}"` : "disabled"}><b>${esc(s.tr)}</b><small lang="de">${esc(s.de)}</small><span class="n${v.tamam[s.id] ? " ok" : ""}">${v.tamam[s.id] ? I.tik : acik(s) ? "" : I.kilit}</span></button></li>`;
   const tikla = e => { const b = e.target.closest("[data-git]"); if (b) git(b.dataset.git); };
 
   function konuSayfasi(k) {
     const t = v.test[k.id];
     app.innerHTML = ust(k.tr, `${kac(k.liste)} / ${k.liste.length}`, "") + `<div class="wrap"><div class="pair"><button class="main" id="konus">${I.mic} Konuşma alıştırması</button><button id="test">${I.ses} Anlama testi${t != null ? ` (en iyi: ${t} / 10)` : ""}</button></div><ul class="rows">${k.liste.map(satirHtml).join("")}</ul></div>`;
     $(".rows").onclick = tikla;
-    bas("#konus", () => git("soyle-" + (k.liste.find(s => !v.tamam[s.id]) || k.liste[0]).id));
+    bas("#konus", () => git("soyle-" + (siradaki(k) || k.liste[0]).id));
     bas("#test", () => git("test-" + k.id));
   }
 
   // Konuşma alıştırması
-  function soyle(liste, p, baslik, geri, ilerle) {
+  // Sonraki cümle ancak bu cümle doğru söylenince açılır
+  function soyle(liste, p, baslik, geri, ilerle, soylendi) {
     const s = liste[p];
     let dinliyor = false, denendi = 0;
     if (geri !== "") v.son = s.id;
@@ -99,8 +104,7 @@
       <p class="de" lang="de" id="de"></p><div class="btns"><button id="dinle">${I.ses} Dinle</button><button id="yavas">Yavaş dinle</button><button class="quiet" id="gizle"></button></div></section>
       <p class="soft" id="sesnot"></p>
       <section class="talk"><button class="mic" id="mic" aria-label="Konuş">${I.mic}</button><div class="fb" id="fb" aria-live="polite"><p class="soft">Kırmızı düğmeye bas ve cümleyi söyle.</p></div></section>
-      <div class="nav"><button id="once" ${p ? "" : "disabled"}>Önceki</button><button id="sonra">${p + 1 < liste.length ? "Sonraki" : "Bitir"}</button></div>
-      <details id="yaz"><summary>Mikrofon olmadan yazarak cevapla</summary><form class="type"><input id="metin" lang="de" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Almanca cümleyi yaz" placeholder="Almanca yaz"><button class="main">Kontrol et</button></form></details></div>`;
+      <div class="nav"><button id="once" ${p ? "" : "disabled"}>Önceki</button><button id="sonra" ${soylendi(s) ? "" : "disabled"}>${p + 1 < liste.length ? "Sonraki" : "Bitir"}</button></div></div>`;
     const fb = $("#fb"), mic = $("#mic");
     let gizli = v.gizle;
     const cizDe = () => { $("#de").textContent = gizli ? "• • •" : s.de; $("#gizle").textContent = gizli ? "Almancasını göster" : "Almancasını gizle"; };
@@ -122,7 +126,9 @@
         v.tamam[s.id] = 1; if (!denendi) delete v.zor[s.id]; kaydet();
         gizli = false; cizDe();
         fb.innerHTML = `<span class="tick">${I.tik}</span><p class="big">${r.perfekt ? "Mükemmel!" : "Doğru!"}</p>${r.perfekt ? "" : kelimeler + duyulan}`;
-        $("#sonra").classList.add("main"); $("#sonra").focus({ preventScroll: true });
+        mic.disabled = true;
+        const kart = $(".card"); // sayfa değiştiyse ilerleme
+        setTimeout(() => { if (kart.isConnected) ilerle(p + 1, true, s); }, r.perfekt ? 1200 : 2200);
       } else {
         denendi++; v.zor[s.id] = 1; kaydet();
         // Almancası gizliyse ilk denemede cevabı ele verme
@@ -140,23 +146,22 @@
         fehler: c => {
           durum(false);
           not({
-            izin: "Mikrofon izni yok. Tarayıcı ayarlarından mikrofona izin ver ve tekrar dene. Claude uygulamasının içindeysen sayfayı Chrome veya Safari'de aç.",
-            yok: "Bu tarayıcıda konuşma tanıma yok. Chrome veya Safari kullan ya da aşağıda yazarak cevapla.",
+            izin: "Mikrofon izni yok. Tarayıcı ayarlarından mikrofona izin ver ve tekrar dene. Claude uygulamasının içindeysen bu sayfayı Chrome veya Safari'de aç.",
+            yok: "Bu tarayıcıda konuşma tanıma yok. Bu sayfayı Chrome veya Safari'de aç.",
             tekrar: "Bir kez daha düğmeye bas.", ag: "Konuşma hizmetine ulaşılamadı. İnternetini kontrol et.",
             mikrofon: "Mikrofon bulunamadı.", ses: "Seni duyamadım. Düğmeye bas ve biraz daha yüksek sesle söyle."
           }[c]);
-          if (c === "izin" || c === "yok" || c === "mikrofon") $("#yaz").open = true;
         }
       });
     };
-    $("form.type").onsubmit = e => { e.preventDefault(); const t = $("#metin").value.trim(); if (t) { Stimme.abbrechen(); sonuc([t]); } };
   }
 
   // Tekrar listesi: başlarken sabitlenir, doğru söylenen cümle sayacı kaydırmaz
   function tekrar() {
     const l = zorlar();
     if (!l.length) { app.innerHTML = ust("Tekrar", "", "") + `<div class="wrap res"><p class="big">0</p><p>Tekrar edilecek cümle yok.</p></div>`; return; }
-    const ac = p => { Stimme.abbrechen(); Stimme.stopSprechen(); if (p >= l.length) git(""); else { soyle(l, p, "Tekrar", "", ac); scrollTo(0, 0); } };
+    const tamam = new Set();
+    const ac = (p, _, s) => { if (s) tamam.add(s.id); Stimme.abbrechen(); Stimme.stopSprechen(); if (p >= l.length) git(""); else { soyle(l, p, "Tekrar", "", ac, x => tamam.has(x.id)); scrollTo(0, 0); } };
     ac(0);
   }
 
@@ -197,9 +202,13 @@
     Stimme.abbrechen(); Stimme.stopSprechen();
     const [ne, a, b] = location.hash.slice(1).split("-"), k = konu(a);
     if (ne === "konu" && k) konuSayfasi(k);
-    else if (ne === "soyle" && k && k.liste[b]) soyle(k.liste, +b, k.tr, "konu-" + k.id, p => {
+    else if (ne === "soyle" && k && k.liste[b] && !acik(k.liste[b])) {
+      history.replaceState(null, "", "#soyle-" + siradaki(k).id); return yonlendir();
+    }
+    else if (ne === "soyle" && k && k.liste[b]) soyle(k.liste, +b, k.tr, "konu-" + k.id, (p, dogru) => {
+      if (dogru && p < k.liste.length && v.tamam[k.liste[p].id] && siradaki(k)) p = siradaki(k).nr;
       if (p >= k.liste.length) git("konu-" + k.id); else { history.replaceState(null, "", "#soyle-" + k.id + "-" + p); yonlendir(); }
-    });
+    }, s => v.tamam[s.id]);
     else if (ne === "tekrar") tekrar();
     else if (ne === "test") test(k);
     else anasayfa();

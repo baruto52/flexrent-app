@@ -45,6 +45,7 @@ var Pruefen = (function () {
     return t.replace(/ (geht|gibt|ist)s /g, " $1 es ").trim().split(/\s+/).filter(Boolean).map(w => gleich[w] || w);
   }
 
+  const ARTIKEL = /^(der|die|das)$/;
   const EIN = /^ein(e|en|em|er|es)?$/, HALB = /^halb(e|en|es|er)?$/;
   function abstand(a, b) {
     let v = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -84,6 +85,8 @@ var Pruefen = (function () {
   const VERNEINT = /^(nicht|nichts|nie|niemals|kein(e|en|em|er|es)?)$/;
   // Nur diese kleinen Wörter dürfen in einem längeren Satz fehlen
   const KLEIN = /^(der|die|das|den|dem|des|ein|eine|einen|einem|einer|es|sie|ich|wir|du|er|mir|mich|dir|sich|ja|bitte|danke|auch|noch|so|zu|zum|zur|im|in|am|an|um|und|ist|sind|mein|meine|meinen|meiner|ihr|ihre|ihren|kurz|sehr|gerade|hier)$/;
+  const schatz = new Set();
+  const kenne = liste => liste.forEach(x => woerter(x, false).forEach(w => { if (!ARTIKEL.test(w)) schatz.add(w); }));
   const verneinungen = w => w.filter(x => VERNEINT.test(x)).length;
 
   function einmal(ziel, gehoert, gesprochen) {
@@ -101,7 +104,9 @@ var Pruefen = (function () {
       for (const [a, b] of [[1, 1], [1, 2], [1, 3], [2, 1], [3, 1]]) {
         if (i + a > N || j + b > M) continue;
         const za = z.slice(i, i + a).map(x => x.n).join("");
-        const note = wortNote(za, h.slice(j, j + b).join(""));
+        const ha = h.slice(j, j + b).join("");
+        let note = wortNote(za, ha);
+        if (note === 1 && N <= 2 && schatz.has(ha)) note = 0; // Kirsche/Kirche: ein anderes Wort aus dem Kurs
         if (!note) continue;
         const p = za.length * (note === 2 ? 1 : 0.9) + best[i + a][j + b];
         if (p > best[i][j]) { best[i][j] = p; weg[i][j] = [a, b, note]; }
@@ -114,6 +119,8 @@ var Pruefen = (function () {
       if (note) { for (let k = 0; k < a; k++) noten[i + k] = note; benutzt += b; }
       i += a; j += b;
     }
+    // "der Tisch": den kleinen Artikel hören Handys oft schlecht. Ein falscher Artikel zählt aber als Fehler.
+    if (N === 2 && ARTIKEL.test(z[0].n) && !noten[0] && noten[1] && !h.some(w => ARTIKEL.test(w))) noten[0] = 1;
     const laenge = z.reduce((s, x) => s + x.n.length, 0) || 1;
     const punkte = z.reduce((s, x, k) => s + (noten[k] ? x.n.length : 0), 0) / laenge;
     const zuviel = M - benutzt > Math.max(1, Math.floor(N / 3));
@@ -146,6 +153,6 @@ var Pruefen = (function () {
     if (b) b.gehoert = b.richtig ? b.gehoert : vorschlaege[0];
     return b;
   }
-  return { pruefe, woerter, zahl };
+  return { pruefe, kenne, woerter, zahl };
 })();
 if (typeof module !== "undefined") module.exports = Pruefen;

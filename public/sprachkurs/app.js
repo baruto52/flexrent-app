@@ -17,6 +17,7 @@
     const [de, tr] = z.split("|"), s = { id: k.id + "-" + i, nr: i, k, de, tr };
     s.ara = klein(de + " " + tr); alle.push(s); return s;
   });
+  Pruefen.kenne(alle.filter(s => s.k.tur === "kelime").map(s => s.de));
   const konu = id => KONULAR.find(k => k.id === id);
   const satz = new Map(alle.map(s => [s.id, s]));
 
@@ -53,16 +54,17 @@
   function anasayfa() {
     const t = kac(alle), z = zorlar().length;
     app.innerHTML = `<section class="hero"><div class="wrap"><div class="sign"><img src="inhaber.jpg" width="104" height="104" alt="Uygulamanın sahibi"><p class="owner">Uygulamanın sahibi</p><h1>Günlük Almanca</h1><p>Türkçesini oku, Almancasını söyle</p></div><div class="posts"><i></i><i></i></div></div>${manzara}</section>
-      <div class="wrap"><section class="start"><div><p class="big">${t} / ${alle.length} cümle</p><p class="soft">doğru söyledin</p></div>
+      <div class="wrap"><section class="start"><div><p class="big">${t} / ${alle.length}</p><p class="soft">cümle ve kelime söyledin</p></div>
       <div class="btns"><button class="main" id="devam">${t ? "Devam et" : "Başla"}</button><button id="karisik">Karışık test</button>${z ? `<button id="tekrar">Tekrar et (${z})</button>` : ""}${PAYLAS ? `<button id="paylas">${I.paylas} Paylaş</button>` : ""}</div></section>
       <section class="mikbox"><button class="mik${acikMik ? " on" : ""}" id="mikac">${MIKYAZI()}</button><p id="miknot" aria-live="polite"></p></section>
-      <input class="search" id="ara" type="search" placeholder="1000 cümlede ara" aria-label="Cümle ara" autocomplete="off">
+      <input class="search" id="ara" type="search" placeholder="Cümle veya kelime ara" aria-label="Cümle veya kelime ara" autocomplete="off">
       <ul class="rows" id="liste"></ul>
       <footer class="soft"><p>İlerlemen yalnızca bu cihazda, bu tarayıcıda saklanır. Konuşma tanıma için internet gerekir; sesin yazıya çevrilmek üzere tarayıcının konuşma hizmetine gönderilebilir.</p><button id="sifirla">İlerlemeyi sıfırla</button></footer></div>`;
     const ciz = () => {
       const a = klein($("#ara").value.trim()), l = $("#liste");
       if (a.length < 2) {
-        l.innerHTML = KONULAR.map(k => { const n = kac(k.liste); return `<li><button data-git="konu-${k.id}"><b>${esc(k.tr)}</b><small lang="de">${esc(k.de)}</small><span class="n">${n} / ${k.liste.length}</span><span class="bar"><i style="width:${n / k.liste.length * 100}%"></i></span></button></li>`; }).join("");
+        const satirlar = tur => KONULAR.filter(k => k.tur === tur).map(k => { const n = kac(k.liste); return `<li><button data-git="konu-${k.id}"><b>${esc(k.tr)}</b><small lang="de">${esc(k.de)}</small><span class="n">${n} / ${k.liste.length}</span><span class="bar"><i style="width:${n / k.liste.length * 100}%"></i></span></button></li>`; }).join("");
+        l.innerHTML = `<li class="bas"><h2>Cümleler</h2></li>${satirlar(undefined)}<li class="bas"><h2>Kelimeler</h2></li>${satirlar("kelime")}`;
       } else {
         const b = alle.filter(s => s.ara.includes(a));
         l.innerHTML = b.slice(0, 60).map(satirHtml).join("") || `<li><p class="soft">Bu kelimeyle cümle bulunamadı.</p></li>`;
@@ -114,17 +116,27 @@
   const MIKYAZI = () => acikMik ? `${I.tik} Mikrofon açık` : `${I.mic} Mikrofonu aç`;
   const HATA = {
     get izin() { return KAPALI; },
-    yok: "Bu tarayıcıda konuşma tanıma yok. Sayfayı iPhone'da Safari, Android'de Chrome ile aç.",
+    yok: "Bu tarayıcıda konuşma tanıma yok. Bilgisayarda Chrome veya Edge, iPhone'da Safari, Android'de Chrome kullan.",
+    engel: "Mikrofon bu site için engellenmiş, bu yüzden soru gelmiyor. Adres çubuğunun solundaki simgeye tıkla, Mikrofon için İzin ver'i seç ve sayfayı yenile. Yine olmazsa bilgisayarın gizlilik ayarlarında mikrofonu aç.",
     tekrar: "Mikrofonu açmak için düğmeye bir kez daha bas.", ag: "Konuşma hizmetine ulaşılamadı. İnternetini kontrol et.",
     mikrofon: "Mikrofon bulunamadı.", ses: "Seni duyamadım. Mikrofonu aç ve biraz daha yüksek sesle söyle."
   };
+  // Bilgisayarda izin sorusunu doğrudan tarayıcıya sordur; telefonda konuşma tanıma kendisi sorar
+  let izinTamam = false;
+  function izinAl(sonra, hata) {
+    const masa = PAYLAS && navigator.mediaDevices?.getUserMedia && matchMedia("(hover: hover) and (pointer: fine)").matches;
+    if (!masa || izinTamam) return sonra();
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(
+      a => { a.getTracks().forEach(t => t.stop()); izinTamam = true; sonra(); },
+      e => hata(e.name === "NotFoundError" ? "mikrofon" : "engel"));
+  }
   function mikDene(b, not) { // ana sayfa: izin iste, çalışıyorsa açık bırak
     if (acikMik) { acikMik = false; not(""); b.innerHTML = MIKYAZI(); b.classList.remove("on"); return; }
     not("Mikrofon açılıyor… İzin sorulursa izin ver.");
-    Stimme.starte({
+    izinAl(() => Stimme.starte({
       offen: () => { Stimme.abbrechen(); acikMik = true; b.innerHTML = MIKYAZI(); b.classList.add("on"); not("Hazır! Şimdi Başla düğmesine bas ve konuş."); },
       zwischen: () => false, falsch: () => {}, gestoppt: c => not(HATA[c] || "")
-    });
+    }), c => not(HATA[c]));
   }
   let surdur = false; // mikrofon açık kalarak sonraki cümleye geç
   // Sonraki cümle ancak bu cümle doğru söylenince açılır
@@ -190,10 +202,11 @@
       }
     };
     mic.onclick = () => {
+      if (acikMik && !Stimme.aktiv()) return cb.gestoppt("");
       if (Stimme.aktiv()) { acikMik = false; mikYaz(); mic.disabled = true; not("Kontrol ediyorum…"); return Stimme.stopp(); }
       ac();
     };
-    const ac = () => { acikMik = true; durum(true); not("Mikrofon açılıyor… İzin sorulursa izin ver."); Stimme.starte(cb); };
+    const ac = () => { acikMik = true; durum(true); not("Mikrofon açılıyor… İzin sorulursa izin ver."); izinAl(() => { if (acikMik && fb.isConnected) Stimme.starte(cb); }, c => cb.gestoppt(c)); };
     bas("#mikac", mic.onclick); mikYaz();
     if (Stimme.kapali()) not(KAPALI);
     if (surdur) { surdur = false; durum(true); not("Mikrofon açılıyor…"); Stimme.weiter(cb); }

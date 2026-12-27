@@ -19,9 +19,26 @@ const withPWA = withPWAInit({
   buildExcludes: [
     /middleware-manifest\.json$/,
   ],
+
+  // Sprachkurs nicht für alle Besucher vorab laden
+  publicExcludes: [
+    "!noprecache/**/*",
+    "!sprachkurs/**/*",
+  ],
 });
 
 const nextConfig = {
+
+  async redirects() {
+
+    return [
+      {
+        source: "/almanca",
+        destination: "/sprachkurs/index.html",
+        permanent: false,
+      },
+    ];
+  },
 
   eslint: {
 

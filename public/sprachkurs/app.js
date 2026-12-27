@@ -93,6 +93,8 @@
   }
 
   // Konuşma alıştırması
+  const KAPALI = "Mikrofon kapalı, seni duyamıyorum. Claude uygulamasında mikrofon çalışmaz: linki kopyala, iPhone'da Safari'ye, Android'de Chrome'a yapıştır. Orada mikrofona izin ver.";
+  addEventListener("mikrofon-kapali", () => { const f = $("#fb"); if (f && Stimme.kapali() && !Stimme.aktiv()) f.innerHTML = `<p>${KAPALI}</p>`; });
   let surdur = false; // mikrofon açık kalarak sonraki cümleye geç
   // Sonraki cümle ancak bu cümle doğru söylenince açılır
   function soyle(liste, p, baslik, geri, ilerle, soylendi) {
@@ -143,23 +145,25 @@
         fb.innerHTML = `<p class="words" lang="de">${esc(v[0])}</p><p class="soft">Dinliyorum…</p>`;
         return false;
       },
+      offen: () => { if (/açılıyor/.test(fb.textContent)) not("Dinliyorum… şimdi konuş."); },
       falsch: sonuc,
       gestoppt: c => {
         durum(false); mic.disabled = false;
         if (c) not({
-          izin: "Mikrofon izni yok. Tarayıcı ayarlarından mikrofona izin ver ve tekrar dene. Claude uygulamasının içindeysen bu sayfayı Chrome veya Safari'de aç.",
-          yok: "Bu tarayıcıda konuşma tanıma yok. Bu sayfayı Chrome veya Safari'de aç.",
+          izin: KAPALI,
+          yok: "Bu tarayıcıda konuşma tanıma yok. Sayfayı iPhone'da Safari, Android'de Chrome ile aç.",
           tekrar: "Bir kez daha düğmeye bas.", ag: "Konuşma hizmetine ulaşılamadı. İnternetini kontrol et.",
           mikrofon: "Mikrofon bulunamadı.", ses: "Seni duyamadım. Düğmeye bas ve biraz daha yüksek sesle söyle."
         }[c]);
-        else if (/Dinliyorum|Kontrol ediyorum/.test(fb.textContent)) not("Durduruldu. Devam etmek için düğmeye bas.");
+        else if (/açılıyor|Dinliyorum|Kontrol ediyorum/.test(fb.textContent)) not("Durduruldu. Devam etmek için düğmeye bas.");
       }
     };
     mic.onclick = () => {
       if (Stimme.aktiv()) { mic.disabled = true; not("Kontrol ediyorum…"); return Stimme.stopp(); }
-      durum(true); not("Dinliyorum… şimdi konuş.");
+      durum(true); not("Mikrofon açılıyor… İzin sorulursa izin ver.");
       Stimme.starte(cb);
     };
+    if (Stimme.kapali()) not(KAPALI);
     if (surdur) { surdur = false; durum(true); not("Dinliyorum… şimdi bunu söyle."); Stimme.weiter(cb); }
   }
 

@@ -6,6 +6,13 @@ var Stimme = (function () {
   let srGesperrt = !SR, laufend = null;
   const hol = (name, f) => { try { window.claude?.use?.(name).then(f, () => {}); } catch { /* yok */ } };
   hol("dictation", d => { diktat = d; });
+  // Sagt schon vor dem ersten Druck, ob das Mikrofon hier überhaupt freigegeben werden kann
+  let gesperrt = false;
+  hol("permissions", async p => {
+    try { if (await p?.state("speech") !== "unavailable") return; } catch { return; }
+    srGesperrt = gesperrt = true; dispatchEvent(new Event("mikrofon-kapali"));
+  });
+  const kapali = () => gesperrt && !diktat;
   hol("tts", t => { vorleser = t; });
 
   function deStimme() {
@@ -44,7 +51,7 @@ var Stimme = (function () {
     abbrechen(); stopSprechen();
     if (!srGesperrt) return mitBrowser(cb);
     if (diktat) return mitDiktat(cb);
-    cb.gestoppt("yok");
+    cb.gestoppt(gesperrt ? "izin" : "yok");
   }
 
   function mitBrowser(cb) {
@@ -71,6 +78,7 @@ var Stimme = (function () {
         if (cb.zwischen(vor)) return richtig();
         clearTimeout(ruhe); ruhe = setTimeout(() => beende(1200), stoppt ? 300 : 2000);
       };
+      r.onaudiostart = r.onstart = () => { if (r === meins && offen && an() && !stoppt) cb.offen(); };
       r.onerror = e => { if (r === meins) err = e.error; };
       r.onend = () => { if (r === meins) rundeZuEnde(); };
       uhr = setTimeout(() => beende(1200), 15000);
@@ -134,11 +142,12 @@ var Stimme = (function () {
       diktat.onPartial(e => { if (rest) { if (!e.text) rest = false; return; } live = e.text; neu(); }),
       diktat.onFinal(e => { if (rest) { rest = false; return; } fest += e.text; live = ""; neu(); }),
       diktat.onState(e => { if (e.state === "idle") { urteil(); aus(code(e.reason)); } }));
+    start.then(() => { if (an() && !stoppt) cb.offen(); }, () => {});
     start.catch(e => aus(code(e?.code)));
     function code(g) {
       return { not_granted: "izin", dismissed: "izin", unavailable: "yok", upstream_error: "ag", rate_limited: "ag" }[g] || (ging ? "" : "ses");
     }
   }
 
-  return { sprich, stopSprechen, starte, stopp, weiter, abbrechen, aktiv };
+  return { sprich, stopSprechen, starte, stopp, weiter, abbrechen, aktiv, kapali };
 })();

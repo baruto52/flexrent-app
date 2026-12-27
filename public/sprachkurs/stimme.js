@@ -32,76 +32,113 @@ var Stimme = (function () {
     synth.speak(u);
   }
 
-  const kannHoeren = () => !srGesperrt || !!diktat;
+  // Eine Sitzung läuft über viele Sätze: einmal drücken, sprechen, weiter – bis Stopp.
+  // cb: zwischen(vorschlaege) -> true, wenn der Satz richtig ist
+  //     falsch(vorschlaege)   Versuch zu Ende, war nicht richtig; es wird weiter zugehört
+  //     gestoppt(fehler)      Sitzung ist aus
+  const aktiv = () => !!laufend;
   function abbrechen() { const l = laufend; laufend = null; l?.abbruch(); }
-  function fertig() { laufend?.stop(); }
-
-  // cb: zwischen(text), ende(vorschlaege), fehler(code); passt(text) = Satz schon richtig?
-  function hoere(cb) {
+  function stopp() { laufend?.stopp(); }
+  function weiter(cb) { laufend?.weiter(cb); }
+  function starte(cb) {
     abbrechen(); stopSprechen();
     if (!srGesperrt) return mitBrowser(cb);
     if (diktat) return mitDiktat(cb);
-    cb.fehler("yok");
+    cb.gestoppt("yok");
   }
 
   function mitBrowser(cb) {
-    const r = new SR();
-    let vor = [], err = "";
-    r.lang = "de-DE"; r.interimResults = true; r.maxAlternatives = 5; r.continuous = false;
-    const uhr = setTimeout(() => { try { r.stop(); } catch { /* yok */ } }, 15000);
-    const ich = laufend = {
-      stop: () => { try { r.stop(); } catch { /* yok */ } },
-      abbruch: () => { clearTimeout(uhr); try { r.abort(); } catch { /* yok */ } }
-    };
-    r.onresult = e => {
-      if (laufend !== ich) return;
-      const res = Array.from(e.results), letzte = res[res.length - 1];
-      const alles = res.map(x => x[0].transcript).join(" ").trim();
-      vor = [alles, ...Array.from(letzte, a => a.transcript.trim())].filter(Boolean);
-      // Richtig gesagt: sofort fertig, nicht auf die Sprechpause warten
-      if (vor.some(cb.passt)) { laufend = null; ich.abbruch(); return cb.ende(vor); }
-      cb.zwischen(alles);
-    };
-    r.onerror = e => { err = e.error; };
-    r.onend = () => {
-      clearTimeout(uhr);
-      if (laufend !== ich) return;
-      laufend = null;
-      if (vor.length) return cb.ende(vor);
+    let r = null, vor = [], err = "", leer = 0, ging = false, stoppt = false, pause = false, uhr, ruhe, neu, offen = false;
+    const an = () => laufend === ich;
+    const uhrenAus = () => { clearTimeout(uhr); clearTimeout(ruhe); clearTimeout(neu); };
+    const weg = () => { offen = false; uhrenAus(); try { r?.abort(); } catch { /* yok */ } };
+    const aus = f => { weg(); if (an()) { laufend = null; cb.gestoppt(f); } };
+    // Manche Handys melden das Ende nie: dann selbst abschließen
+    const beende = ms => { try { r.stop(); } catch { /* yok */ } clearTimeout(uhr); uhr = setTimeout(rundeZuEnde, ms); };
+    function richtig() { pause = true; weg(); if (stoppt) laufend = null; }
+
+    function runde() {
+      if (!an() || pause) return;
+      const meins = r = new SR();
+      vor = []; err = ""; offen = true;
+      r.lang = "de-DE"; r.interimResults = true; r.maxAlternatives = 5; r.continuous = false;
+      r.onresult = e => {
+        if (r !== meins || !offen || !an()) return;
+        ging = true; leer = 0;
+        const res = Array.from(e.results), letzte = res[res.length - 1];
+        vor = [res.map(x => x[0].transcript).join(" "), ...Array.from(letzte, a => a.transcript)].map(x => x.trim()).filter(Boolean);
+        if (!vor.length) return;
+        if (cb.zwischen(vor)) return richtig();
+        clearTimeout(ruhe); ruhe = setTimeout(() => beende(1200), stoppt ? 300 : 2000);
+      };
+      r.onerror = e => { if (r === meins) err = e.error; };
+      r.onend = () => { if (r === meins) rundeZuEnde(); };
+      uhr = setTimeout(() => beende(1200), 15000);
+      try { r.start(); } catch { err = "start"; rundeZuEnde(); }
+    }
+    function rundeZuEnde() {
+      if (!offen || !an()) return;
+      weg();
+      if (vor.length) cb.falsch(vor); else leer++;
+      if (stoppt) return aus(vor.length || ging ? "" : "ses");
       if (/not-allowed|service-not-allowed|language-not-supported/.test(err) || (err === "network" && diktat)) {
-        if (diktat) { srGesperrt = true; return cb.fehler("tekrar"); }
-        return cb.fehler("izin");
+        if (ging) return aus("tekrar");
+        if (diktat) { srGesperrt = true; return aus("tekrar"); }
+        return aus("izin");
       }
-      cb.fehler(err === "network" ? "ag" : err === "audio-capture" ? "mikrofon" : "ses");
+      if (err === "network") return aus("ag");
+      if (err === "audio-capture") return aus("mikrofon");
+      if (leer >= 5) return aus("ses");
+      neu = setTimeout(runde, 250);
+    }
+    const ich = laufend = {
+      abbruch: weg,
+      stopp: () => {
+        if (stoppt) return;
+        stoppt = true;
+        if (!offen || vor.length) { if (offen) rundeZuEnde(); else aus(""); }
+        else beende(2000); // letzte Wörter noch abwarten
+      },
+      weiter: n => { cb = n; pause = false; ging = true; runde(); }
     };
-    try { r.start(); } catch { laufend = null; clearTimeout(uhr); cb.fehler("ses"); }
+    runde();
   }
 
   function mitDiktat(cb) {
-    let fest = "", live = "", ruhe, ab = [], zu = false;
+    let fest = "", live = "", ruhe, ab = [], pause = false, rest = false, stoppt = false, ging = false;
+    const an = () => laufend === ich;
     const text = () => (fest + " " + live).replace(/\s+/g, " ").trim();
-    const stop = () => { diktat.stop().catch(() => {}); };
-    const schluss = grund => {
-      if (zu) return; zu = true;
-      clearTimeout(ruhe); clearTimeout(uhr); ab.forEach(f => f());
-      if (laufend !== ich) return;
-      laufend = null;
-      if (text()) cb.ende([text()]);
-      else cb.fehler({ not_granted: "izin", dismissed: "izin", unavailable: "yok", upstream_error: "ag", rate_limited: "ag" }[grund] || "ses");
-    };
+    // Was von diesem Satz noch nachkommt, gehört nicht zum nächsten
+    const leeren = () => { rest = !!live; fest = live = ""; clearTimeout(ruhe); };
+    const weg = () => { clearTimeout(ruhe); ab.forEach(f => f()); ab = []; diktat.stop().catch(() => {}); };
+    const aus = f => { if (!an()) return; laufend = null; weg(); cb.gestoppt(f); };
+    const urteil = () => { if (an() && text()) { const t = text(); leeren(); cb.falsch([t]); } };
     const neu = () => {
-      if (laufend !== ich || !text()) return;
-      if (cb.passt(text())) { stop(); return schluss(); }
-      cb.zwischen(text());
-      clearTimeout(ruhe); ruhe = setTimeout(stop, 1800);
+      if (!an() || pause || !text()) return;
+      ging = true;
+      if (cb.zwischen([text()])) { pause = true; leeren(); if (stoppt) { laufend = null; weg(); } return; }
+      clearTimeout(ruhe); ruhe = setTimeout(urteil, 2000);
     };
-    const uhr = setTimeout(stop, 15000);
-    const ich = laufend = { stop, abbruch: () => { stop(); schluss(); } };
+    const ich = laufend = {
+      abbruch: weg,
+      stopp: () => {
+        if (stoppt) return; stoppt = true;
+        if (text() || pause) { urteil(); return aus(""); }
+        diktat.stop().catch(() => {});
+        setTimeout(() => { urteil(); aus(ging ? "" : "ses"); }, 2500);
+      },
+      weiter: n => { cb = n; pause = false; }
+    };
     const start = diktat.start({ language: "de" }); // direkt im Klick
-    ab.push(diktat.onPartial(e => { live = e.text; neu(); }), diktat.onFinal(e => { fest += e.text; live = ""; neu(); }),
-      diktat.onState(e => { if (e.state === "idle") schluss(e.reason); }));
-    start.catch(e => schluss(e?.code));
+    ab.push(
+      diktat.onPartial(e => { if (rest) { if (!e.text) rest = false; return; } live = e.text; neu(); }),
+      diktat.onFinal(e => { if (rest) { rest = false; return; } fest += e.text; live = ""; neu(); }),
+      diktat.onState(e => { if (e.state === "idle") { urteil(); aus(code(e.reason)); } }));
+    start.catch(e => aus(code(e?.code)));
+    function code(g) {
+      return { not_granted: "izin", dismissed: "izin", unavailable: "yok", upstream_error: "ag", rate_limited: "ag" }[g] || (ging ? "" : "ses");
+    }
   }
 
-  return { sprich, stopSprechen, hoere, fertig, abbrechen, kannHoeren };
+  return { sprich, stopSprechen, starte, stopp, weiter, abbrechen, aktiv };
 })();

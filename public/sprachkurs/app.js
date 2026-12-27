@@ -93,32 +93,33 @@
   }
 
   // Konuşma alıştırması
+  let surdur = false; // mikrofon açık kalarak sonraki cümleye geç
   // Sonraki cümle ancak bu cümle doğru söylenince açılır
   function soyle(liste, p, baslik, geri, ilerle, soylendi) {
     const s = liste[p];
-    let dinliyor = false, denendi = 0;
+    let denendi = 0;
     if (geri !== "") v.son = s.id;
     kaydet();
     app.innerHTML = ust(baslik, `${p + 1} / ${liste.length}`, geri) + `<div class="wrap">
       <section class="card"><p class="q">Bunu Almanca söyle:</p><p class="big">${esc(s.tr)}</p><hr>
       <p class="de" lang="de" id="de"></p><div class="btns"><button id="dinle">${I.ses} Dinle</button><button id="yavas">Yavaş dinle</button><button class="quiet" id="gizle"></button></div></section>
       <p class="soft" id="sesnot"></p>
-      <section class="talk"><button class="mic" id="mic" aria-label="Konuş">${I.mic}</button><div class="fb" id="fb" aria-live="polite"><p class="soft">Kırmızı düğmeye bas ve cümleyi söyle.</p></div></section>
+      <section class="talk"><button class="mic" id="mic" aria-label="Konuş">${I.mic}</button><div class="fb" id="fb" aria-live="polite"><p class="soft">Kırmızı düğmeye bir kez bas ve cümleyi söyle. Doğru söyleyince kendiliğinden devam eder.</p></div></section>
       <div class="nav"><button id="once" ${p ? "" : "disabled"}>Önceki</button><button id="sonra" ${soylendi(s) ? "" : "disabled"}>${p + 1 < liste.length ? "Sonraki" : "Bitir"}</button></div></div>`;
     const fb = $("#fb"), mic = $("#mic");
     let gizli = v.gizle;
     const cizDe = () => { $("#de").textContent = gizli ? "• • •" : s.de; $("#gizle").textContent = gizli ? "Almancasını göster" : "Almancasını gizle"; };
     cizDe();
     bas("#gizle", () => { gizli = v.gizle = !gizli; kaydet(); cizDe(); });
-    bas("#dinle", () => { durum(false); Stimme.sprich(s.de, .95, sesYok); });
-    bas("#yavas", () => { durum(false); Stimme.sprich(s.de, .6, sesYok); });
+    const oku = h => { if (Stimme.aktiv()) not("Dinledikten sonra düğmeye tekrar bas."); durum(false); Stimme.sprich(s.de, h, sesYok); };
+    bas("#dinle", () => oku(.95));
+    bas("#yavas", () => oku(.6));
     bas("#once", () => ilerle(p - 1));
     bas("#sonra", () => ilerle(p + 1));
-    const durum = acik => { dinliyor = acik; mic.classList.toggle("on", acik); mic.innerHTML = acik ? I.dur : I.mic; mic.setAttribute("aria-label", acik ? "Bitir" : "Konuş"); };
+    const durum = acik => { mic.classList.toggle("on", acik); mic.innerHTML = acik ? I.dur : I.mic; mic.setAttribute("aria-label", acik ? "Durdur" : "Konuş"); };
     const not = t => { fb.innerHTML = `<p>${esc(t)}</p>`; };
 
     function sonuc(vorschlaege) {
-      durum(false);
       const r = Pruefen.pruefe(s.de, vorschlaege);
       const kelimeler = `<p class="words" lang="de">${r.teile.map(t => `<span class="g${t.note}">${esc(t.wort)}</span>`).join(" ")}</p>`;
       const duyulan = `<p class="soft">Duyulan: <span lang="de">${esc(r.gehoert || "–")}</span></p>`;
@@ -126,9 +127,9 @@
         v.tamam[s.id] = 1; if (!denendi) delete v.zor[s.id]; kaydet();
         gizli = false; cizDe();
         fb.innerHTML = `<span class="tick">${I.tik}</span><p class="big">${r.perfekt ? "Mükemmel!" : "Doğru!"}</p>${r.perfekt ? "" : kelimeler + duyulan}`;
-        mic.disabled = true;
+        durum(false); mic.disabled = true;
         const kart = $(".card"); // sayfa değiştiyse ilerleme
-        setTimeout(() => { if (kart.isConnected) ilerle(p + 1, true, s); }, r.perfekt ? 1200 : 2200);
+        setTimeout(() => { if (kart.isConnected) { surdur = Stimme.aktiv(); ilerle(p + 1, true, s); } }, r.perfekt ? 900 : 1800);
       } else {
         denendi++; v.zor[s.id] = 1; kaydet();
         // Almancası gizliyse ilk denemede cevabı ele verme
@@ -136,24 +137,30 @@
         fb.innerHTML = `<p class="big">${r.punkte >= 60 ? "Az kaldı, tekrar dene" : "Tekrar dene"}</p>${goster ? kelimeler : ""}${duyulan}<p class="soft">${goster ? "Altı çizili kelimelere dikkat et ve önce dinle." : "Takıldıysan önce dinle."}</p>`;
       }
     }
-    mic.onclick = () => {
-      if (dinliyor) return Stimme.fertig();
-      durum(true); not("Dinliyorum… şimdi konuş.");
-      Stimme.hoere({
-        zwischen: t => { if (dinliyor) fb.innerHTML = `<p class="words" lang="de">${esc(t)}</p>`; },
-        passt: t => Pruefen.pruefe(s.de, [t]).richtig,
-        ende: sonuc,
-        fehler: c => {
-          durum(false);
-          not({
-            izin: "Mikrofon izni yok. Tarayıcı ayarlarından mikrofona izin ver ve tekrar dene. Claude uygulamasının içindeysen bu sayfayı Chrome veya Safari'de aç.",
-            yok: "Bu tarayıcıda konuşma tanıma yok. Bu sayfayı Chrome veya Safari'de aç.",
-            tekrar: "Bir kez daha düğmeye bas.", ag: "Konuşma hizmetine ulaşılamadı. İnternetini kontrol et.",
-            mikrofon: "Mikrofon bulunamadı.", ses: "Seni duyamadım. Düğmeye bas ve biraz daha yüksek sesle söyle."
-          }[c]);
-        }
-      });
+    const cb = {
+      zwischen: v => {
+        if (Pruefen.pruefe(s.de, v).richtig) { sonuc(v); return true; }
+        fb.innerHTML = `<p class="words" lang="de">${esc(v[0])}</p><p class="soft">Dinliyorum…</p>`;
+        return false;
+      },
+      falsch: sonuc,
+      gestoppt: c => {
+        durum(false); mic.disabled = false;
+        if (c) not({
+          izin: "Mikrofon izni yok. Tarayıcı ayarlarından mikrofona izin ver ve tekrar dene. Claude uygulamasının içindeysen bu sayfayı Chrome veya Safari'de aç.",
+          yok: "Bu tarayıcıda konuşma tanıma yok. Bu sayfayı Chrome veya Safari'de aç.",
+          tekrar: "Bir kez daha düğmeye bas.", ag: "Konuşma hizmetine ulaşılamadı. İnternetini kontrol et.",
+          mikrofon: "Mikrofon bulunamadı.", ses: "Seni duyamadım. Düğmeye bas ve biraz daha yüksek sesle söyle."
+        }[c]);
+        else if (/Dinliyorum|Kontrol ediyorum/.test(fb.textContent)) not("Durduruldu. Devam etmek için düğmeye bas.");
+      }
     };
+    mic.onclick = () => {
+      if (Stimme.aktiv()) { mic.disabled = true; not("Kontrol ediyorum…"); return Stimme.stopp(); }
+      durum(true); not("Dinliyorum… şimdi konuş.");
+      Stimme.starte(cb);
+    };
+    if (surdur) { surdur = false; durum(true); not("Dinliyorum… şimdi bunu söyle."); Stimme.weiter(cb); }
   }
 
   // Tekrar listesi: başlarken sabitlenir, doğru söylenen cümle sayacı kaydırmaz
@@ -161,7 +168,7 @@
     const l = zorlar();
     if (!l.length) { app.innerHTML = ust("Tekrar", "", "") + `<div class="wrap res"><p class="big">0</p><p>Tekrar edilecek cümle yok.</p></div>`; return; }
     const tamam = new Set();
-    const ac = (p, _, s) => { if (s) tamam.add(s.id); Stimme.abbrechen(); Stimme.stopSprechen(); if (p >= l.length) git(""); else { soyle(l, p, "Tekrar", "", ac, x => tamam.has(x.id)); scrollTo(0, 0); } };
+    const ac = (p, _, s) => { if (s) tamam.add(s.id); if (p >= l.length) surdur = false; if (!surdur) Stimme.abbrechen(); Stimme.stopSprechen(); if (p >= l.length) git(""); else { soyle(l, p, "Tekrar", "", ac, x => tamam.has(x.id)); scrollTo(0, 0); } };
     ac(0);
   }
 
@@ -199,7 +206,7 @@
   }
 
   function yonlendir() {
-    Stimme.abbrechen(); Stimme.stopSprechen();
+    if (!surdur) Stimme.abbrechen(); Stimme.stopSprechen();
     const [ne, a, b] = location.hash.slice(1).split("-"), k = konu(a);
     if (ne === "konu" && k) konuSayfasi(k);
     else if (ne === "soyle" && k && k.liste[b] && !acik(k.liste[b])) {
@@ -207,7 +214,7 @@
     }
     else if (ne === "soyle" && k && k.liste[b]) soyle(k.liste, +b, k.tr, "konu-" + k.id, (p, dogru) => {
       if (dogru && p < k.liste.length && v.tamam[k.liste[p].id] && siradaki(k)) p = siradaki(k).nr;
-      if (p >= k.liste.length) git("konu-" + k.id); else { history.replaceState(null, "", "#soyle-" + k.id + "-" + p); yonlendir(); }
+      if (p >= k.liste.length) { surdur = false; git("konu-" + k.id); } else { history.replaceState(null, "", "#soyle-" + k.id + "-" + p); yonlendir(); }
     }, s => v.tamam[s.id]);
     else if (ne === "tekrar") tekrar();
     else if (ne === "test") test(k);
@@ -215,6 +222,6 @@
     scrollTo(0, 0);
   }
   addEventListener("hashchange", yonlendir);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) Stimme.stopSprechen(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { Stimme.stopSprechen(); Stimme.stopp(); } });
   yonlendir();
 }
